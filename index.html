@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Decks · Lantern Bench</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,560&family=Outfit:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="bench.css" />
+</head>
+<body>
+  <main class="app stack">
+    <header class="spread">
+      <div>
+        <p class="kicker">Flashcards</p>
+        <h1>Decks</h1>
+        <p class="note">Tap the card to flip it. Again keeps it soon. Knew moves on.</p>
+      </div>
+      <p class="card pad stat" style="min-width:140px"><span>Knew this deck</span><b id="known">0</b></p>
+    </header>
+    <div class="row" id="decks"></div>
+    <button class="flip" id="card" type="button"><h2 id="face">Loading</h2></button>
+    <p class="muted" id="hint" style="text-align:center">Tap the card</p>
+    <div class="row" style="justify-content:center">
+      <button class="btn ghost" id="again" type="button">Again</button>
+      <button class="btn accent" id="knew" type="button">Knew</button>
+    </div>
+    <form id="add" class="card pad stack">
+      <h2>Add a card</h2>
+      <input class="field" id="front" placeholder="Front" maxlength="80" required />
+      <textarea class="field" id="back" placeholder="Back" maxlength="200" required></textarea>
+      <button class="btn primary" type="submit">Add to this deck</button>
+    </form>
+  </main>
+  <script>
+    const STARTER = {
+      workshop: {
+        name: "Workshop words",
+        cards: [
+          ["GPIO", "A general-purpose pin that can be an input or an output."],
+          ["PWM", "A fast on-off pulse. The duty cycle pretends to be a voltage."],
+          ["I2C", "Two wires, SDA and SCL, shared by many chips with addresses."],
+          ["SPI", "A faster bus: clock, data out, data in, and a chip-select per device."],
+          ["MQTT", "A small publish/subscribe protocol used between sensors and a broker."],
+          ["Pull-up", "A resistor that holds a pin HIGH until something pulls it LOW."],
+          ["Debounce", "Ignoring the chatter of a mechanical switch for a few milliseconds."],
+          ["ADC", "Analog to digital: a voltage becomes a number."],
+        ],
+      },
+      numbers: {
+        name: "Number names",
+        cards: [
+          ["1", "One"], ["2", "Two"], ["3", "Three"], ["4", "Four"], ["5", "Five"],
+          ["6", "Six"], ["7", "Seven"], ["8", "Eight"], ["9", "Nine"], ["10", "Ten"],
+        ],
+      },
+    };
+    const KEY = "lantern.decks.v1";
+    let data = load();
+    let deckId = "workshop";
+    let cursor = 0;
+    let showBack = false;
+    const $ = (id) => document.getElementById(id);
+
+    function load() {
+      try {
+        const raw = localStorage.getItem(KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && parsed.decks) return parsed;
+        }
+      } catch { /* fresh */ }
+      const decks = {};
+      for (const [id, deck] of Object.entries(STARTER)) {
+        decks[id] = {
+          name: deck.name,
+          knew: 0,
+          cards: deck.cards.map(([front, back]) => ({ front, back, again: 0 })),
+        };
+      }
+      return { decks };
+    }
+    function save() {
+      localStorage.setItem(KEY, JSON.stringify(data));
+    }
+    function deck() { return data.decks[deckId]; }
+    function card() {
+      const cards = deck().cards;
+      if (!cards.length) return null;
+      cursor = ((cursor % cards.length) + cards.length) % cards.length;
+      return cards[cursor];
+    }
+    function renderDecks() {
+      const box = $("decks");
+      box.innerHTML = "";
+      for (const [id, deck] of Object.entries(data.decks)) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "chip" + (id === deckId ? " on" : "");
+        b.textContent = deck.name;
+        b.addEventListener("click", () => {
+          deckId = id;
+          cursor = 0;
+          showBack = false;
+          render();
+        });
+        box.appendChild(b);
+      }
+    }
+    function render() {
+      renderDecks();
+      const c = card();
+      $("known").textContent = String(deck().knew || 0);
+      if (!c) {
+        $("face").textContent = "This deck is empty";
+        $("hint").textContent = "Add a card below";
+        return;
+      }
+      $("face").textContent = showBack ? c.back : c.front;
+      $("hint").textContent = showBack ? "Back" : "Front · tap to flip";
+    }
+    $("card").addEventListener("click", () => {
+      if (!card()) return;
+      showBack = !showBack;
+      render();
+    });
+    $("again").addEventListener("click", () => {
+      const c = card();
+      if (!c) return;
+      c.again = (c.again || 0) + 1;
+      showBack = false;
+      cursor += 1;
+      save();
+      render();
+    });
+    $("knew").addEventListener("click", () => {
+      const cards = deck().cards;
+      if (!cards.length) return;
+      const [kept] = cards.splice(cursor, 1);
+      cards.push(kept);
+      deck().knew = (deck().knew || 0) + 1;
+      showBack = false;
+      save();
+      render();
+    });
+    $("add").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const front = $("front").value.trim();
+      const back = $("back").value.trim();
+      if (!front || !back) return;
+      deck().cards.unshift({ front, back, again: 0 });
+      $("front").value = "";
+      $("back").value = "";
+      cursor = 0;
+      showBack = false;
+      save();
+      render();
+    });
+    render();
+  </script>
+</body>
+</html>
